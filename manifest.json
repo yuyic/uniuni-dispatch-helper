@@ -1,0 +1,69 @@
+{
+  "manifest_version": 3,
+  "name": "UniUni Dispatch Helper",
+  "version": "0.10.0",
+  "description": "Validates the signed-in UniUni Dispatch session and provides integrated API tools.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuepoWHvslKpio9udXLPSAGzdSTzDc+qsCI823omnUvKNUSTD9KO8CQi4nU/39y2hsC5WYhTdNXtqEGctq2u/ndp7vT29aHiimA4hPCSQ9vjvX3AI5CYOCF0U0fdx9Gl6bfl5rqjO+BJApDIwJop+H83qBfcTSSc0wX1+EfFJeYmRF3OopPeATrnqTYnhudyHV/2uJ2ecZjqO1GVqxsRuVaSkmf/UfPoncDo20jBIcWFAqJbXHldYhW6QBTtybOvfXPKGO4i41As7CvHk96Ae671LqCw9vlsTPkiJUQnBSWfO3yxXrVyG15G8ry72Y+h5g9DX4VRWN0WnNVpG0cWa4QIDAQAB",
+  "permissions": [
+    "cookies",
+    "identity",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://dispatch.uniuni.ca/*",
+    "https://dispatch-api.uniuni.ca/*",
+    "https://app.uniexpress.ca/*",
+    "https://www.googleapis.com/*",
+    "https://sheets.googleapis.com/*"
+  ],
+  "oauth2": {
+    "client_id": "368335089642-4a8gs6i6jaq5m3t42955gp8gvu46gu9s.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive",
+      "https://www.googleapis.com/auth/spreadsheets"
+    ]
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "action": {
+    "default_title": "打开 UniUni Dispatch Helper"
+  },
+  "commands": {
+    "toggle-dispatch-panel": {
+      "suggested_key": {
+        "default": "Ctrl+Period",
+        "mac": "MacCtrl+Period"
+      },
+      "description": "打开或关闭 UniUni Dispatch Helper 面板"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://dispatch.uniuni.ca/*"
+      ],
+      "js": [
+        "focus-guard.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://dispatch.uniuni.ca/*"
+      ],
+      "js": [
+        "panel-shortcut.js",
+        "content-script.js"
+      ],
+      "css": [
+        "panel.css"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}
