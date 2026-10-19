@@ -1178,6 +1178,12 @@ async function testPanelHasMisrouteWorkflow() {
   assert.match(source, /错区\/超范围登记/);
   assert.match(source, /data-field="misroute-tno"/);
   assert.match(source, /MISROUTE_REGISTER/);
+  assert.match(source, /const confirmed = window\.confirm\(/);
+  assert.match(source, /if \(!confirmed\) return;/);
+  assert.ok(
+    source.indexOf("window.confirm(") < source.indexOf('type: "MISROUTE_REGISTER"'),
+    "confirmation must happen before the registration request"
+  );
   assert.match(coreSource, /\/map\/assignorderstodriver/);
   assert.match(coreSource, /\/driver\/updateshippingstatus/);
   assert.match(coreSource, /\/business\/editexception/);

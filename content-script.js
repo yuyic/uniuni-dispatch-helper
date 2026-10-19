@@ -600,9 +600,9 @@
           正在验证登录状态
         </div>
         <p class="udh-hint">扩展正在主动请求 Profile 接口，请稍候。</p>
-        ${misrouteSectionMarkup()}
         ${contactSectionMarkup()}
         ${batchSectionMarkup()}
+        ${misrouteSectionMarkup()}
       `;
       return;
     }
@@ -617,9 +617,9 @@
           ${escapeHtml(profileError || "打开面板时会主动验证当前登录状态。")}
         </p>
         <div class="udh-empty">未能获取有效的 Profile 数据</div>
-        ${misrouteSectionMarkup()}
         ${contactSectionMarkup()}
         ${batchSectionMarkup()}
+        ${misrouteSectionMarkup()}
       `;
       return;
     }
@@ -630,9 +630,9 @@
         Profile 已连接
       </div>
 
-      ${misrouteSectionMarkup()}
       ${contactSectionMarkup()}
       ${batchSectionMarkup()}
+      ${misrouteSectionMarkup()}
     `;
   }
 
@@ -646,6 +646,11 @@
       render();
       return;
     }
+
+    const confirmed = window.confirm(
+      `确定要登记以下面单吗？\n\n${tno}\n\n确认后将开始更新 Dispatch 并写入 Google Sheets。`
+    );
+    if (!confirmed) return;
 
     misrouteState.tno = tno;
     misrouteState.status = "running";
