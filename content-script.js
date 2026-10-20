@@ -454,11 +454,11 @@
     if (misrouteState.status === "success") {
       const segment = misrouteState.result?.segment || "—";
       const transferDetail = misrouteState.result?.driverTransferProcessed
-        ? "已转派至司机 150091。"
-        : "当前司机已是 150091，已跳过转派和转派日志。";
+        ? "已转至 150091。"
+        : "当前已是 150091，已跳过转派和转派日志。";
       const routeDetail = misrouteState.result?.wrongCityProcessed
-        ? `Segment ${segment} 不以 YWG 开头，已完成 219 状态与异常登记。`
-        : `Segment ${segment} 以 YWG 开头，未执行 219 状态与异常登记。`;
+        ? `目标仓库 ${segment}，已完成 219 状态与异常登记。`
+        : `目标仓库 ${segment}，未执行 219 状态与异常登记。`;
       return `
         <div class="udh-operation-status udh-operation-success">
           <strong>登记完成</strong>
