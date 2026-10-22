@@ -601,8 +601,8 @@
         </div>
         <p class="udh-hint">扩展正在主动请求 Profile 接口，请稍候。</p>
         ${contactSectionMarkup()}
-        ${batchSectionMarkup()}
         ${misrouteSectionMarkup()}
+        ${batchSectionMarkup()}
       `;
       return;
     }
@@ -618,8 +618,8 @@
         </p>
         <div class="udh-empty">未能获取有效的 Profile 数据</div>
         ${contactSectionMarkup()}
-        ${batchSectionMarkup()}
         ${misrouteSectionMarkup()}
+        ${batchSectionMarkup()}
       `;
       return;
     }
@@ -631,8 +631,8 @@
       </div>
 
       ${contactSectionMarkup()}
-      ${batchSectionMarkup()}
       ${misrouteSectionMarkup()}
+      ${batchSectionMarkup()}
     `;
   }
 

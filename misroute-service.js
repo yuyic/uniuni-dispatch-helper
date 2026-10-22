@@ -187,7 +187,7 @@ async function registerMisroute(tabId, message) {
     sheetId: MISROUTE_LOG_SHEET_ID,
     rowNumber: 7,
     values: [
-      undefined,
+      getLocalDateString(),
       operator,
       requestedTrackingNo,
       detail.partnerName,

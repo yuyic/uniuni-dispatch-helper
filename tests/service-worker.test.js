@@ -870,10 +870,19 @@ async function testMisrouteWorkflow() {
     endIndex: 7
   });
   assert.equal(firstSheetBody.requests[1].copyPaste.pasteType, "PASTE_DATA_VALIDATION");
-  assert.deepEqual(
-    firstSheetBody.requests[2].updateCells.rows[0].values.map((cell) => cell.userEnteredValue?.stringValue),
-    [undefined, "Yichong_Yu", "JY26CAA0U075475749", "Partner A", "YWG", "R3C 0V8", undefined, undefined, "123 Main St"]
-  );
+  const firstValues = firstSheetBody.requests[2].updateCells.rows[0].values
+    .map((cell) => cell.userEnteredValue?.stringValue);
+  assert.match(firstValues[0], /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(firstValues.slice(1), [
+    "Yichong_Yu",
+    "JY26CAA0U075475749",
+    "Partner A",
+    "YWG",
+    "R3C 0V8",
+    undefined,
+    undefined,
+    "123 Main St"
+  ]);
 
   const secondSheetBody = JSON.parse(sheetEvents[1].options.body);
   assert.deepEqual(secondSheetBody.requests[0].insertDimension.range, {
