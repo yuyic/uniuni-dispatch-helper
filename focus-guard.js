@@ -3,6 +3,7 @@
   const DIALOG_SELECTOR = ".MuiDialog-root";
   const managedDialogs = new Map();
   let observer = null;
+  let isInteractingWithPanel = false;
 
   function isPanelOpen() {
     return document.getElementById(ROOT_ID)?.classList.contains("udh-visible") === true;
@@ -28,6 +29,12 @@
 
   function syncDialogFocusState() {
     if (!isPanelOpen()) {
+      isInteractingWithPanel = false;
+      restoreDialogs();
+      return;
+    }
+
+    if (!isInteractingWithPanel) {
       restoreDialogs();
       return;
     }
@@ -35,6 +42,17 @@
     for (const dialog of document.querySelectorAll(DIALOG_SELECTOR)) {
       makeDialogInert(dialog);
     }
+  }
+
+  function handleInteraction(event) {
+    const root = document.getElementById(ROOT_ID);
+    const interactionIsInsidePanel =
+      root?.classList.contains("udh-visible") === true &&
+      event.composedPath().includes(root);
+
+    if (interactionIsInsidePanel === isInteractingWithPanel) return;
+    isInteractingWithPanel = interactionIsInsidePanel;
+    syncDialogFocusState();
   }
 
   function startObserver() {
@@ -53,4 +71,7 @@
   if (!observer) {
     document.addEventListener("readystatechange", startObserver);
   }
+
+  document.addEventListener("pointerdown", handleInteraction, true);
+  document.addEventListener("focusin", handleInteraction, true);
 })();
