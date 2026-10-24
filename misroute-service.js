@@ -61,14 +61,61 @@ function sheetStringCell(value) {
   return { userEnteredValue: { stringValue: String(value ?? "") } };
 }
 
-async function insertMisrouteSheetRow({ spreadsheetId, sheetId, rowNumber, values }) {
+async function readMisrouteSheetCell({ spreadsheetId, sheetId, rowNumber, columnIndex }) {
   const rowIndex = rowNumber - 1;
-  if (!Number.isInteger(sheetId) || !Number.isInteger(rowIndex) || rowIndex < 0) {
+  if (
+    !Number.isInteger(sheetId) ||
+    !Number.isInteger(rowIndex) || rowIndex < 0 ||
+    !Number.isInteger(columnIndex) || columnIndex < 0
+  ) {
+    throw new DispatchError("INVALID_SHEET_TARGET", "Google Sheets 读取位置无效");
+  }
+
+  const response = await googleApiFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGetByDataFilter`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dataFilters: [{
+          gridRange: {
+            sheetId,
+            startRowIndex: rowIndex,
+            endRowIndex: rowIndex + 1,
+            startColumnIndex: columnIndex,
+            endColumnIndex: columnIndex + 1
+          }
+        }],
+        majorDimension: "ROWS",
+        valueRenderOption: "FORMATTED_VALUE"
+      })
+    }
+  );
+  const payload = await readJsonResponse(response, "读取 Google Sheets 单元格失败");
+  return String(
+    payload?.valueRanges?.[0]?.valueRange?.values?.[0]?.[0] ?? ""
+  ).trim();
+}
+
+async function insertMisrouteSheetRow({
+  spreadsheetId,
+  sheetId,
+  rowNumber,
+  values,
+  insertRowCount = 1
+}) {
+  const rowIndex = rowNumber - 1;
+  if (
+    !Number.isInteger(sheetId) ||
+    !Number.isInteger(rowIndex) || rowIndex < 0 ||
+    !Number.isInteger(insertRowCount) || insertRowCount < 1
+  ) {
     throw new DispatchError("INVALID_SHEET_TARGET", "Google Sheets 写入位置无效");
   }
 
-  const requests = [
-    {
+  const requests = [];
+  for (let index = 0; index < insertRowCount; index += 1) {
+    requests.push({
       insertDimension: {
         range: {
           sheetId,
@@ -78,41 +125,41 @@ async function insertMisrouteSheetRow({ spreadsheetId, sheetId, rowNumber, value
         },
         inheritFromBefore: false
       }
-    },
-    {
-      copyPaste: {
-        source: {
-          sheetId,
-          startRowIndex: rowIndex + 1,
-          endRowIndex: rowIndex + 2,
-          startColumnIndex: 0,
-          endColumnIndex: values.length
-        },
-        destination: {
-          sheetId,
-          startRowIndex: rowIndex,
-          endRowIndex: rowIndex + 1,
-          startColumnIndex: 0,
-          endColumnIndex: values.length
-        },
-        pasteType: "PASTE_DATA_VALIDATION",
-        pasteOrientation: "NORMAL"
-      }
-    },
-    {
-      updateCells: {
-        rows: [{
-          values: values.map((value) => value === undefined ? {} : sheetStringCell(value))
-        }],
-        fields: "userEnteredValue",
-        start: {
-          sheetId,
-          rowIndex,
-          columnIndex: 0
-        }
+    });
+  }
+  requests.push({
+    copyPaste: {
+      source: {
+        sheetId,
+        startRowIndex: rowIndex + insertRowCount,
+        endRowIndex: rowIndex + insertRowCount + 1,
+        startColumnIndex: 0,
+        endColumnIndex: values.length
+      },
+      destination: {
+        sheetId,
+        startRowIndex: rowIndex,
+        endRowIndex: rowIndex + 1,
+        startColumnIndex: 0,
+        endColumnIndex: values.length
+      },
+      pasteType: "PASTE_DATA_VALIDATION",
+      pasteOrientation: "NORMAL"
+    }
+  });
+  requests.push({
+    updateCells: {
+      rows: [{
+        values: values.map((value) => value === undefined ? {} : sheetStringCell(value))
+      }],
+      fields: "userEnteredValue",
+      start: {
+        sheetId,
+        rowIndex,
+        columnIndex: 0
       }
     }
-  ];
+  });
 
   const response = await googleApiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
@@ -126,7 +173,6 @@ async function insertMisrouteSheetRow({ spreadsheetId, sheetId, rowNumber, value
   if (payload?.spreadsheetId !== spreadsheetId) {
     throw new DispatchError("INVALID_SHEET_RESPONSE", "Google Sheets 没有确认插入结果");
   }
-  return { spreadsheetId, sheetId, rowNumber };
 }
 
 async function dispatchMisrouteRequest(tabId, authToken, path, body) {
@@ -182,10 +228,17 @@ async function registerMisroute(tabId, message) {
     );
   }
 
+  const firstSheetMarker = await readMisrouteSheetCell({
+    spreadsheetId: MISROUTE_LOG_SPREADSHEET_ID,
+    sheetId: MISROUTE_LOG_SHEET_ID,
+    rowNumber: 7,
+    columnIndex: 4
+  });
   await insertMisrouteSheetRow({
     spreadsheetId: MISROUTE_LOG_SPREADSHEET_ID,
     sheetId: MISROUTE_LOG_SHEET_ID,
     rowNumber: 7,
+    insertRowCount: firstSheetMarker === "YWG" ? 1 : 2,
     values: [
       getLocalDateString(),
       // operator,
@@ -266,8 +319,7 @@ async function registerMisroute(tabId, message) {
       {
         orderId: detail.orderId,
         operationCode: 219,
-        operationType: 0,
-        description: ""
+        operationType: 0
       }
     );
   }

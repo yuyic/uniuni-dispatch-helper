@@ -138,8 +138,7 @@
   box-shadow: 0 0 0 4px rgba(154, 100, 17, 0.12);
 }
 
-#uniuni-dispatch-helper-root .udh-hint,
-#uniuni-dispatch-helper-root .udh-security-note {
+#uniuni-dispatch-helper-root .udh-hint {
   color: #667085;
   font-size: 12px;
 }
@@ -186,61 +185,6 @@
   font: inherit;
   font-size: 12px;
   font-weight: 700;
-}
-
-#uniuni-dispatch-helper-root .udh-json {
-  max-height: 300px;
-  overflow: auto;
-  margin: 0;
-  padding: 14px;
-  border: 1px solid #dfe5ef;
-  border-radius: 12px;
-  color: #dbe8ff;
-  background: #172033;
-  font: 12px/1.55 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-#uniuni-dispatch-helper-root .udh-credentials-heading {
-  margin-top: 18px;
-}
-
-#uniuni-dispatch-helper-root .udh-credentials {
-  overflow: hidden;
-  border: 1px solid #dfe5ef;
-  border-radius: 12px;
-  background: #fff;
-}
-
-#uniuni-dispatch-helper-root .udh-credential-row {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 10px;
-  padding: 11px 12px;
-  align-items: center;
-}
-
-#uniuni-dispatch-helper-root .udh-credential-row + .udh-credential-row {
-  border-top: 1px solid #edf0f5;
-}
-
-#uniuni-dispatch-helper-root .udh-credential-row span {
-  color: #667085;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-#uniuni-dispatch-helper-root .udh-credential-row code {
-  overflow: hidden;
-  color: #2c3c55;
-  font: 12px/1.4 "SFMono-Regular", Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#uniuni-dispatch-helper-root .udh-security-note {
-  margin: 8px 2px 0;
 }
 
 #uniuni-dispatch-helper-root .udh-batch-section {
@@ -347,7 +291,6 @@
   opacity: 0.58;
 }
 
-#uniuni-dispatch-helper-root .udh-batch-help,
 #uniuni-dispatch-helper-root .udh-inline-warning {
   margin: 10px 1px 0;
   color: #667085;

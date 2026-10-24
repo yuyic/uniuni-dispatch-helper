@@ -80,6 +80,32 @@ function createContext() {
   return context;
 }
 
+function createMisrouteSheetsFetchHandler({ marker, onRead = () => {}, onWrite = () => {} }) {
+  return async (url, options = {}) => {
+    const requestUrl = String(url);
+    if (requestUrl.includes("/values:batchGetByDataFilter")) {
+      onRead(options);
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify({
+            valueRanges: [{ valueRange: { values: [[marker]] } }]
+          });
+        }
+      };
+    }
+
+    const spreadsheetId = /\/spreadsheets\/([^:]+):batchUpdate/.exec(requestUrl)?.[1];
+    onWrite({ spreadsheetId, options });
+    return {
+      ok: true,
+      status: 200,
+      async text() { return JSON.stringify({ spreadsheetId, replies: [] }); }
+    };
+  };
+}
+
 async function testPaginationAndFiltering() {
   const context = createContext();
   const requests = [];
@@ -773,15 +799,15 @@ async function testMisrouteWorkflow() {
     }
     return { status: "SUCCESS", data: {} };
   };
-  context.fetchHandler = async (url, options = {}) => {
-    const spreadsheetId = /\/spreadsheets\/([^:]+):batchUpdate/.exec(String(url))?.[1];
-    events.push({ kind: "sheet", spreadsheetId, options });
-    return {
-      ok: true,
-      status: 200,
-      async text() { return JSON.stringify({ spreadsheetId, replies: [] }); }
-    };
-  };
+  context.fetchHandler = createMisrouteSheetsFetchHandler({
+    marker: "OTHER",
+    onRead(options) {
+      events.push({ kind: "sheet-read", options });
+    },
+    onWrite({ spreadsheetId, options }) {
+      events.push({ kind: "sheet", spreadsheetId, options });
+    }
+  });
 
   const result = await context.registerMisroute(1, { tno: " JY26CAA0U075475749 " });
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
@@ -791,10 +817,15 @@ async function testMisrouteWorkflow() {
     driverTransferProcessed: true,
     wrongCityProcessed: true
   });
-  assert.deepEqual(events.map((event) => event.kind === "sheet" ? event.spreadsheetId : event.path), [
+  assert.deepEqual(events.map((event) => {
+    if (event.kind === "sheet") return event.spreadsheetId;
+    if (event.kind === "sheet-read") return "read:E7";
+    return event.path;
+  }), [
     "/map/getorderdetail?tno=JY26CAA0U075475749",
     "/map/assignorderstodriver",
     "/driver/insertoperationlog",
+    "read:E7",
     "1r_lOS49MEttKEPcy_5ySOcnoNDBtASZmgiP4RAS2NH0",
     "1OXq9Hr5Vvsa8c4C4-oIh8UD5HX6hOeBk_FHtHRqDLnY",
     "/driver/updateshippingstatus",
@@ -861,6 +892,21 @@ async function testMisrouteWorkflow() {
     memo: ""
   });
 
+  const firstSheetRead = events.find((event) => event.kind === "sheet-read");
+  assert.deepEqual(JSON.parse(firstSheetRead.options.body), {
+    dataFilters: [{
+      gridRange: {
+        sheetId: 1762396679,
+        startRowIndex: 6,
+        endRowIndex: 7,
+        startColumnIndex: 4,
+        endColumnIndex: 5
+      }
+    }],
+    majorDimension: "ROWS",
+    valueRenderOption: "FORMATTED_VALUE"
+  });
+
   const sheetEvents = events.filter((event) => event.kind === "sheet");
   const firstSheetBody = JSON.parse(sheetEvents[0].options.body);
   assert.deepEqual(firstSheetBody.requests[0].insertDimension.range, {
@@ -869,12 +915,20 @@ async function testMisrouteWorkflow() {
     startIndex: 6,
     endIndex: 7
   });
-  assert.equal(firstSheetBody.requests[1].copyPaste.pasteType, "PASTE_DATA_VALIDATION");
-  const firstValues = firstSheetBody.requests[2].updateCells.rows[0].values
+  assert.deepEqual(firstSheetBody.requests[1].insertDimension.range, {
+    sheetId: 1762396679,
+    dimension: "ROWS",
+    startIndex: 6,
+    endIndex: 7
+  });
+  assert.equal(firstSheetBody.requests[2].copyPaste.pasteType, "PASTE_DATA_VALIDATION");
+  assert.equal(firstSheetBody.requests[2].copyPaste.source.startRowIndex, 8);
+  assert.equal(firstSheetBody.requests[2].copyPaste.source.endRowIndex, 9);
+  const firstValues = firstSheetBody.requests[3].updateCells.rows[0].values
     .map((cell) => cell.userEnteredValue?.stringValue);
   assert.match(firstValues[0], /^\d{4}-\d{2}-\d{2}$/);
   assert.deepEqual(firstValues.slice(1), [
-    "Yichong_Yu",
+    "Marcus",
     "JY26CAA0U075475749",
     "Partner A",
     "YWG",
@@ -935,15 +989,12 @@ async function testMisrouteSkipsWrongCityStepsForYwgSegments() {
     }
     return { status: "SUCCESS", data: {} };
   };
-  context.fetchHandler = async (url) => {
-    const spreadsheetId = /\/spreadsheets\/([^:]+):batchUpdate/.exec(String(url))?.[1];
-    sheetIds.push(spreadsheetId);
-    return {
-      ok: true,
-      status: 200,
-      async text() { return JSON.stringify({ spreadsheetId }); }
-    };
-  };
+  context.fetchHandler = createMisrouteSheetsFetchHandler({
+    marker: "OTHER",
+    onWrite({ spreadsheetId }) {
+      sheetIds.push(spreadsheetId);
+    }
+  });
 
   const result = await context.registerMisroute(1, { tno: "TNO-99" });
   assert.equal(result.driverTransferProcessed, true);
@@ -960,6 +1011,7 @@ async function testMisrouteSkipsTransferForAssignedDriver() {
   const context = createContext();
   const dispatchPaths = [];
   const sheetIds = [];
+  const sheetBodies = [];
   context.validateAuthentication = async () => ({
     authToken: "dispatch-test-token",
     profileState: { profile: { username: "Dispatcher" } }
@@ -988,21 +1040,25 @@ async function testMisrouteSkipsTransferForAssignedDriver() {
     }
     return { status: "SUCCESS", data: {} };
   };
-  context.fetchHandler = async (url) => {
-    const spreadsheetId = /\/spreadsheets\/([^:]+):batchUpdate/.exec(String(url))?.[1];
-    sheetIds.push(spreadsheetId);
-    return {
-      ok: true,
-      status: 200,
-      async text() { return JSON.stringify({ spreadsheetId }); }
-    };
-  };
+  context.fetchHandler = createMisrouteSheetsFetchHandler({
+    marker: "YWG",
+    onWrite({ spreadsheetId, options }) {
+      sheetIds.push(spreadsheetId);
+      sheetBodies.push(JSON.parse(options.body));
+    }
+  });
 
   const result = await context.registerMisroute(1, { tno: "TNO-100" });
   assert.equal(result.driverTransferProcessed, false);
   assert.equal(result.wrongCityProcessed, false);
   assert.deepEqual(dispatchPaths, ["/map/getorderdetail"]);
   assert.deepEqual(sheetIds, ["1r_lOS49MEttKEPcy_5ySOcnoNDBtASZmgiP4RAS2NH0"]);
+  assert.equal(sheetBodies[0].requests.length, 3);
+  assert.ok(sheetBodies[0].requests[0].insertDimension);
+  assert.ok(sheetBodies[0].requests[1].copyPaste);
+  assert.ok(sheetBodies[0].requests[2].updateCells);
+  assert.equal(sheetBodies[0].requests[1].copyPaste.source.startRowIndex, 7);
+  assert.equal(sheetBodies[0].requests[1].copyPaste.source.endRowIndex, 8);
 }
 
 async function testConcurrentGoogleRequestsShareOneAuthFlow() {
