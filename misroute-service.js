@@ -188,7 +188,8 @@ async function registerMisroute(tabId, message) {
     rowNumber: 7,
     values: [
       getLocalDateString(),
-      operator,
+      // operator,
+      "Marcus",
       requestedTrackingNo,
       detail.partnerName,
       "YWG",
