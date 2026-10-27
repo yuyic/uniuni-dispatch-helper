@@ -248,22 +248,27 @@
     }
 
     const updateLoading = contactState.loading === "update";
-    const rows = contactState.results.map((item, index) => `
-      <tr>
+    const currentTno = contactState.tno.trim().toUpperCase();
+    const rows = contactState.results.map((item, index) => {
+      const isCurrentOrder = String(item?.tno || "").trim().toUpperCase() === currentTno;
+      return `
+      <tr class="${isCurrentOrder ? "udh-current-order-row" : ""}">
         <td title="${escapeHtml(item?.tno || "")}">${escapeHtml(item?.tno || "—")}</td>
+        <td title="${escapeHtml(item?.latest_status ?? "")}">${escapeHtml(item?.latest_status ?? "—")}</td>
         <td title="${escapeHtml(item?.consignee || "")}">${escapeHtml(item?.consignee || "—")}</td>
-        <td title="${escapeHtml(item?.address || "")}"><button type="button" class="udh-table-link" data-action="update-contact" data-result-index="${index}" data-update-field="address" ${!item?.address || updateLoading ? "disabled" : ""}>${escapeHtml(item?.address || "—")}</button></td>
-        <td title="${escapeHtml(item?.mobile || "")}"><button type="button" class="udh-table-link" data-action="update-contact" data-result-index="${index}" data-update-field="mobile" ${!item?.mobile || updateLoading ? "disabled" : ""}>${escapeHtml(item?.mobile || "—")}</button></td>
+        <td title="${escapeHtml(item?.address || "")}"><button type="button" class="udh-table-link" data-action="update-contact" data-result-index="${index}" data-update-field="address" ${!item?.address || updateLoading || isCurrentOrder ? "disabled" : ""}>${escapeHtml(item?.address || "—")}</button></td>
+        <td title="${escapeHtml(item?.mobile || "")}"><button type="button" class="udh-table-link" data-action="update-contact" data-result-index="${index}" data-update-field="mobile" ${!item?.mobile || updateLoading || isCurrentOrder ? "disabled" : ""}>${escapeHtml(item?.mobile || "—")}</button></td>
         <td title="${escapeHtml(item?.zipcode || "")}">${escapeHtml(item?.zipcode || "—")}</td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
 
     return `
       ${updateStatus}
       <p class="udh-contact-count">共找到 ${contactState.results.length} 条结果</p>
       <div class="udh-results-wrap udh-contact-results-wrap">
         <table class="udh-results-table udh-contact-results-table">
-          <thead><tr><th>面单号</th><th>收件人</th><th>地址</th><th>电话</th><th>邮编</th></tr></thead>
+          <thead><tr><th>面单号</th><th>状态</th><th>收件人</th><th>地址</th><th>电话</th><th>邮编</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -807,6 +812,7 @@
     const normalizedField = field === "address" ? "address" : field === "mobile" ? "mobile" : "";
     const value = normalizedField ? String(item?.[normalizedField] || "").trim() : "";
     if (!item || !normalizedField || !value) return;
+    if (String(item.tno || "").trim().toUpperCase() === contactState.tno.trim().toUpperCase()) return;
 
     const fieldLabel = normalizedField === "address" ? "地址" : "电话";
     const confirmed = window.confirm(

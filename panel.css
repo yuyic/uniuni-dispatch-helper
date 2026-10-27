@@ -796,14 +796,15 @@
 }
 
 #uniuni-dispatch-helper-root .udh-contact-results-table {
-  min-width: 820px;
+  min-width: 900px;
 }
 
 #uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(1) { width: 150px; }
-#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(2) { width: 145px; }
-#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(3) { width: 255px; }
-#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(4) { width: 145px; }
-#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(5) { width: 100px; }
+#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(2) { width: 80px; }
+#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(3) { width: 145px; }
+#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(4) { width: 255px; }
+#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(5) { width: 145px; }
+#uniuni-dispatch-helper-root .udh-contact-results-table th:nth-child(6) { width: 100px; }
 
 #uniuni-dispatch-helper-root .udh-table-link {
   display: block;
@@ -829,6 +830,16 @@
 #uniuni-dispatch-helper-root .udh-table-link:disabled {
   color: #8993a5;
   cursor: not-allowed;
+}
+
+#uniuni-dispatch-helper-root .udh-contact-results-table .udh-current-order-row td {
+  color: #a12626;
+  background: #fdeaea;
+  font-weight: 700;
+}
+
+#uniuni-dispatch-helper-root .udh-contact-results-table .udh-current-order-row .udh-table-link:disabled {
+  color: #a12626;
 }
 
 @media (max-width: 560px) {

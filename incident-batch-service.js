@@ -15,6 +15,7 @@ function isIncidentEligible(incident) {
   return (
     incident.pathInfo === "DELIVERED" ||
     incident.pathInfo === "TRANSSHIPMENT_COMPLETE" ||
+    incident.pathInfo === "WRONG_ROUTE_PARCEL" ||
     (incident.pathInfo === "GATEWAY_TRANSIT_OUT" && Number(incident.current_location) !== 16) ||
     (incident.pathInfo === "GATEWAY_TRANSIT" && Number(incident.current_location) !== 16)
   );

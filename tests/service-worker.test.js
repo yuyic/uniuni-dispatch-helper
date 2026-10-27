@@ -128,6 +128,7 @@ async function testPaginationAndFiltering() {
           last_page: 2,
           data: [
             { id: 13, tracking_no: "U13", pathInfo: "DELIVERED", status: 1, incident_type: 2 },
+            { id: 15, tracking_no: "U15", pathInfo: "WRONG_ROUTE_PARCEL", status: 1, incident_type: 2 },
             { id: 14, tracking_no: "U14", pathInfo: "DELIVERED", status: 0, incident_type: 2 }
           ]
         };
@@ -149,7 +150,8 @@ async function testPaginationAndFiltering() {
 
   assert.deepEqual(JSON.parse(JSON.stringify(incidents)), [
     { id: 11, trackingNo: "U11", pathInfo: "DELIVERED" },
-    { id: 13, trackingNo: "U13", pathInfo: "DELIVERED" }
+    { id: 13, trackingNo: "U13", pathInfo: "DELIVERED" },
+    { id: 15, trackingNo: "U15", pathInfo: "WRONG_ROUTE_PARCEL" }
   ]);
   assert.equal(requests.length, 2);
   assert.deepEqual(requests.map((request) => JSON.parse(request.bodyJson).page), [1, 2]);
@@ -161,8 +163,8 @@ async function testPaginationAndFiltering() {
     destination_warehouse: [16],
     page: 1
   });
-  assert.equal(progress.at(-1).scanned, 4);
-  assert.equal(progress.at(-1).matched, 2);
+  assert.equal(progress.at(-1).scanned, 5);
+  assert.equal(progress.at(-1).matched, 3);
 }
 
 async function testBatchPayloadAndResultMapping() {
@@ -186,7 +188,8 @@ async function testBatchPayloadAndResultMapping() {
     incidents: [
       { id: 11, trackingNo: "U11", pathInfo: "DELIVERED" },
       { id: 15, trackingNo: "U15", pathInfo: "DELIVERED" },
-      { id: 13, trackingNo: "U13", pathInfo: "TRANSSHIPMENT_COMPLETE" }
+      { id: 13, trackingNo: "U13", pathInfo: "TRANSSHIPMENT_COMPLETE" },
+      { id: 17, trackingNo: "U17", pathInfo: "WRONG_ROUTE_PARCEL" }
     ],
     authToken: "test-token",
     signal: new AbortController().signal
@@ -210,7 +213,7 @@ async function testBatchPayloadAndResultMapping() {
     driver_penalty: "NO",
     check_complete: "YES"
   }, {
-    incident_ids: [13],
+    incident_ids: [13, 17],
     handler: "1290",
     caused_by: 2,
     caused_by_detail: null,
@@ -241,7 +244,8 @@ async function testBatchPayloadAndResultMapping() {
   assert.deepEqual(JSON.parse(JSON.stringify(results)), [
     { id: 11, trackingNo: "U11", pathInfo: "DELIVERED", success: true, returned: true },
     { id: 15, trackingNo: "U15", pathInfo: "DELIVERED", success: false, returned: true },
-    { id: 13, trackingNo: "U13", pathInfo: "TRANSSHIPMENT_COMPLETE", success: false, returned: true }
+    { id: 13, trackingNo: "U13", pathInfo: "TRANSSHIPMENT_COMPLETE", success: false, returned: true },
+    { id: 17, trackingNo: "U17", pathInfo: "WRONG_ROUTE_PARCEL", success: false, returned: true }
   ]);
 }
 
@@ -1237,6 +1241,17 @@ async function testPanelDisablesUnchangedPinUpdate() {
   assert.match(source, /if \(!hasPinChanged\(contactState\.detail\)\) return/);
 }
 
+async function testPanelProtectsCurrentOrderInContactResults() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "content-script.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "panel.css"), "utf8");
+  assert.match(source, /const isCurrentOrder = String\(item\?\.tno \|\| ""\)\.trim\(\)\.toUpperCase\(\) === currentTno/);
+  assert.match(source, /updateLoading \|\| isCurrentOrder \? "disabled"/);
+  assert.match(source, /String\(item\.tno \|\| ""\)\.trim\(\)\.toUpperCase\(\) === contactState\.tno\.trim\(\)\.toUpperCase\(\)/);
+  assert.match(source, /item\?\.latest_status \?\? "—"/);
+  assert.match(source, /<th>状态<\/th>/);
+  assert.match(css, /\.udh-current-order-row td/);
+}
+
 async function testPanelHasMisrouteWorkflow() {
   const source = fs.readFileSync(path.join(__dirname, "..", "content-script.js"), "utf8");
   const coreSource = fs.readFileSync(path.join(__dirname, "..", "service-worker-core.js"), "utf8");
@@ -1285,6 +1300,7 @@ Promise.resolve()
   .then(testPanelProtectsFocusFromPageDialogs)
   .then(testPanelHasLocalShortcutFallback)
   .then(testPanelDisablesUnchangedPinUpdate)
+  .then(testPanelProtectsCurrentOrderInContactResults)
   .then(testPanelHasWeightWorkflow)
   .then(testPanelHasMisrouteWorkflow)
   .then(testUniExpressRequestUsesItsCorsContract)
