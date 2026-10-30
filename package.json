@@ -1,0 +1,16 @@
+{
+  "name": "uniuni-dispatch-helper",
+  "version": "0.11.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.content.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.content.json --noEmit",
+    "test": "pnpm run build && node tests/service-worker.test.js && node tests/service-worker-ts.test.cjs && node tests/architecture.test.cjs",
+    "verify": "pnpm run typecheck && pnpm run test"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.6",
+    "typescript": "^5.9.0"
+  }
+}

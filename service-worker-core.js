@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/.
 const DISPATCH_ORIGIN = "https://dispatch.uniuni.ca";
 const PROFILE_URL = "https://dispatch-api.uniuni.ca/auth/users/profile";
 const SAVED_STATE_KEY = "uniuniDispatchState";
@@ -109,13 +110,23 @@ async function readCurrentAuthToken(tabId) {
   return cookie.value;
 }
 
-async function executePageApiRequest(tabId, { url, method, body, authToken }) {
+async function executePageApiRequest(tabId, {
+  url,
+  method,
+  body,
+  authToken,
+  bodyType = "json",
+  validateApiStatus = true
+}) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.url?.startsWith(`${DISPATCH_ORIGIN}/`)) {
     throw new DispatchError("INVALID_TAB", "当前页面不是 UniUni Dispatch 页面");
   }
 
   let bodyJson = null;
+  if (!["json", "form"].includes(bodyType)) {
+    throw new DispatchError("INVALID_REQUEST_PAYLOAD", "请求体编码方式无效");
+  }
   if (body !== null && body !== undefined) {
     try {
       bodyJson = JSON.stringify(body);
@@ -163,7 +174,11 @@ async function executePageApiRequest(tabId, { url, method, body, authToken }) {
           requestUrl.origin === "https://app.uniexpress.ca" &&
           normalizedPath === "/business/editexception" &&
           request.method === "POST";
-        if (!isDispatchRequest && !isUniExpressExceptionRequest) {
+        const isDeliverySecureRequest =
+          requestUrl.origin === "https://delivery-service-api.uniuni.ca" &&
+          normalizedPath === "/delivery/secure" &&
+          request.method === "POST";
+        if (!isDispatchRequest && !isUniExpressExceptionRequest && !isDeliverySecureRequest) {
           return { transportError: "请求接口或方法不在允许列表中" };
         }
 
@@ -178,14 +193,27 @@ async function executePageApiRequest(tabId, { url, method, body, authToken }) {
           } else {
             headers["Authorization"] = `Bearer ${request.authToken}`;
           }
-          if (request.bodyJson !== null && !headers["Content-Type"]) {
+          if (request.bodyJson !== null && request.bodyType === "json" && !headers["Content-Type"]) {
             headers["Content-Type"] = "application/json";
+          }
+          let requestBody;
+          if (request.bodyJson !== null) {
+            if (request.bodyType === "form") {
+              const values = JSON.parse(request.bodyJson);
+              const formData = new FormData();
+              for (const [key, value] of Object.entries(values)) {
+                formData.set(key, String(value ?? ""));
+              }
+              requestBody = formData;
+            } else {
+              requestBody = request.bodyJson;
+            }
           }
           const response = await fetch(request.url, {
             method: request.method,
             headers,
             // Serialize before crossing execution worlds so explicit null fields are preserved.
-            ...(request.bodyJson === null ? {} : { body: request.bodyJson }),
+            ...(requestBody === undefined ? {} : { body: requestBody }),
             credentials: isUniExpressExceptionRequest ? "omit" : "include",
             referrer: `${window.location.origin}/`,
             referrerPolicy: "strict-origin-when-cross-origin"
@@ -204,7 +232,7 @@ async function executePageApiRequest(tabId, { url, method, body, authToken }) {
           return { transportError: error?.message || String(error) };
         }
       },
-      args: [{ url, method, bodyJson, authToken }]
+      args: [{ url, method, bodyJson, authToken, bodyType }]
     });
   } catch (error) {
     throw new DispatchError(
@@ -236,7 +264,7 @@ async function executePageApiRequest(tabId, { url, method, body, authToken }) {
       result.status
     );
   }
-  if (result.payload?.status !== "SUCCESS") {
+  if (validateApiStatus && result.payload?.status !== "SUCCESS") {
     throw new DispatchError(
       "API_STATUS_FAILED",
       apiErrorMessage(result.payload, "接口返回失败状态"),
@@ -245,6 +273,16 @@ async function executePageApiRequest(tabId, { url, method, body, authToken }) {
   }
 
   return result.payload;
+}
+
+async function clearCurrentAuthToken(tabId) {
+  const storeId = await getCookieStoreIdForTab(tabId);
+  await chrome.cookies.remove({
+    url: "https://dispatch-api.uniuni.ca/",
+    name: "auth_token",
+    ...(storeId ? { storeId } : {})
+  });
+  await chrome.storage.session.remove(SAVED_STATE_KEY);
 }
 
 async function saveProfileState(profile, tabId) {

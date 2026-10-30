@@ -39,7 +39,8 @@ function createContext() {
       cookies: {
         onChanged: eventStub(),
         async get() { return { value: "test-token" }; },
-        async getAllCookieStores() { return [{ id: "0", tabIds: [1] }]; }
+        async getAllCookieStores() { return [{ id: "0", tabIds: [1] }]; },
+        async remove() { return null; }
       },
       permissions: {
         async contains() { return true; }
@@ -59,7 +60,7 @@ function createContext() {
       },
       storage: {
         local: { async remove() {} },
-        session: { async get() { return {}; }, async set() {} }
+        session: { async get() { return {}; }, async set() {}, async remove() {} }
       },
       tabs: {
         async get() { return { id: 1, url: "https://dispatch.uniuni.ca/" }; },
@@ -793,6 +794,9 @@ async function testMisrouteWorkflow() {
             segment: "YYZ-YWG"
           },
           orders: {
+            order_id: 180950607,
+            type: 1,
+            latest_status: 100,
             shipping_staff_id: 55517,
             partner_name: "Partner A",
             zipcode: "R3C 0V8",
@@ -818,7 +822,9 @@ async function testMisrouteWorkflow() {
     orderId: 180950606,
     trackingNo: "JY26CAA0U075475749",
     segment: "YYZ-YWG",
+    orderTypeText: "GV B2C",
     driverTransferProcessed: true,
+    deliverySecureProcessed: false,
     wrongCityProcessed: true
   });
   assert.deepEqual(events.map((event) => {
@@ -983,6 +989,8 @@ async function testMisrouteSkipsWrongCityStepsForYwgSegments() {
             segment: "YWG-YYZ"
           },
           orders: {
+            order_id: 100,
+            latest_status: 100,
             shipping_staff_id: 77,
             partner_name: "Partner B",
             zipcode: "R2C 1A1",
@@ -1034,6 +1042,8 @@ async function testMisrouteSkipsTransferForAssignedDriver() {
             segment: "YWG-YYZ"
           },
           orders: {
+            order_id: 101,
+            latest_status: 100,
             shipping_staff_id: 150091,
             partner_name: "Partner C",
             zipcode: "R3P 1A1",
@@ -1063,6 +1073,126 @@ async function testMisrouteSkipsTransferForAssignedDriver() {
   assert.ok(sheetBodies[0].requests[2].updateCells);
   assert.equal(sheetBodies[0].requests[1].copyPaste.source.startRowIndex, 7);
   assert.equal(sheetBodies[0].requests[1].copyPaste.source.endRowIndex, 8);
+}
+
+async function testMisrouteDeliverySecureFlow() {
+  const context = createContext();
+  const sequence = [];
+  context.validateAuthentication = async () => ({
+    authToken: "dispatch-test-token",
+    profileState: { profile: { username: "Dispatcher" } }
+  });
+  context.executePageApiRequest = async (_tabId, request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/map/getorderdetail") {
+      sequence.push(path);
+      return {
+        status: "SUCCESS",
+        data: {
+          tracking: {
+            order_id: 182779841,
+            order_sn: "ORDER-182779841",
+            tno: "TNO-SECURE",
+            segment: "YWG-YYZ"
+          },
+          orders: {
+            order_id: 182779842,
+            latest_status: 232,
+            shipping_staff_id: 55517,
+            partner_name: "Partner Secure",
+            zipcode: "R3C 0V8",
+            address: "123 Secure St"
+          }
+        }
+      };
+    }
+    if (path === "/delivery/secure") {
+      sequence.push("delivery-secure");
+      assert.deepEqual(JSON.parse(JSON.stringify(request.body)), {
+        order_id: 182779842,
+        delivery_result: 1,
+        failed_reason: 3
+      });
+      assert.equal(request.bodyType, "form");
+      assert.equal(request.validateApiStatus, false);
+      return { biz_code: "DELIVERY.SUBMIT.SUCCESS", biz_message: "ok" };
+    }
+    if (path === "/driver/insertoperationlog") {
+      sequence.push(`log-${request.body.operation_code}-${request.body.operation_type}`);
+    } else {
+      sequence.push(path);
+    }
+    return { status: "SUCCESS", data: {} };
+  };
+  context.fetchHandler = createMisrouteSheetsFetchHandler({ marker: "YWG" });
+
+  const result = await context.registerMisroute(1, { tno: "TNO-SECURE" });
+  assert.equal(result.deliverySecureProcessed, true);
+  assert.deepEqual(sequence.slice(0, 5), [
+    "/map/getorderdetail",
+    "delivery-secure",
+    "log-211-0",
+    "/map/assignorderstodriver",
+    "log-0-4"
+  ]);
+
+  const failingContext = createContext();
+  failingContext.validateAuthentication = context.validateAuthentication;
+  const failurePaths = [];
+  failingContext.executePageApiRequest = async (_tabId, request) => {
+    const path = new URL(request.url).pathname;
+    failurePaths.push(path);
+    if (path === "/map/getorderdetail") {
+      return {
+        status: "SUCCESS",
+        data: {
+          tracking: {
+            order_id: 182779841,
+            order_sn: "ORDER-182779841",
+            tno: "TNO-SECURE",
+            segment: "YWG-YYZ"
+          },
+          orders: {
+            order_id: 182779842,
+            latest_status: 202,
+            shipping_staff_id: 55517,
+            partner_name: "Partner Secure",
+            zipcode: "R3C 0V8",
+            address: "123 Secure St"
+          }
+        }
+      };
+    }
+    if (path === "/delivery/secure") {
+      return { biz_code: "DELIVERY.AUTH.INVALID", biz_message: "Please login again" };
+    }
+    assert.fail(`unexpected request after failed delivery secure: ${path}`);
+  };
+  await assert.rejects(
+    () => failingContext.registerMisroute(1, { tno: "TNO-SECURE" }),
+    (error) => error.code === "DELIVERY_RELOGIN_REQUIRED" && error.message === "Please login again"
+  );
+  assert.deepEqual(failurePaths, ["/map/getorderdetail", "/delivery/secure"]);
+}
+
+async function testMisrouteReloginClearsCurrentCookie() {
+  const context = createContext();
+  let removedCookie;
+  let clearedSessionKey;
+  context.chrome.cookies.getAllCookieStores = async () => [{ id: "store-1", tabIds: [1] }];
+  context.chrome.cookies.remove = async (details) => {
+    removedCookie = details;
+    return null;
+  };
+  context.chrome.storage.session.remove = async (key) => { clearedSessionKey = key; };
+
+  await context.clearCurrentAuthToken(1);
+  assert.deepEqual(JSON.parse(JSON.stringify(removedCookie)), {
+    url: "https://dispatch-api.uniuni.ca/",
+    name: "auth_token",
+    storeId: "store-1"
+  });
+  assert.equal(clearedSessionKey, "uniuniDispatchState");
 }
 
 async function testConcurrentGoogleRequestsShareOneAuthFlow() {
@@ -1101,6 +1231,7 @@ async function testManifestDoesNotUseWebRequest() {
   assert.ok(manifest.oauth2.scopes.includes("https://www.googleapis.com/auth/spreadsheets"));
   assert.equal(manifest.host_permissions.includes("https://api.imgbb.com/*"), false);
   assert.equal(manifest.host_permissions.includes("https://app.uniexpress.ca/*"), true);
+  assert.equal(manifest.host_permissions.includes("https://delivery-service-api.uniuni.ca/*"), true);
   const extensionId = createHash("sha256")
     .update(Buffer.from(manifest.key, "base64"))
     .digest()
@@ -1214,7 +1345,11 @@ async function testPanelHasLocalShortcutFallback() {
   const panelEntry = manifest.content_scripts.find((entry) =>
     entry.js.includes("content-script.js")
   );
-  assert.deepEqual(panelEntry.js, ["panel-shortcut.js", "content-script.js"]);
+  assert.deepEqual(panelEntry.js, [
+    "panel-shortcut.js",
+    "dist/content/panel-bootstrap.js",
+    "content-script.js"
+  ]);
 }
 
 async function testPanelHasWeightWorkflow() {
@@ -1258,6 +1393,9 @@ async function testPanelHasMisrouteWorkflow() {
   assert.match(source, /错区\/超范围登记/);
   assert.match(source, /data-field="misroute-tno"/);
   assert.match(source, /MISROUTE_REGISTER/);
+  assert.match(source, /MISROUTE_RELOGIN/);
+  assert.match(source, /data-action="misroute-relogin"/);
+  assert.match(source, /登记完成 · \$\{orderTypeText\}/);
   assert.match(source, /const confirmed = window\.confirm\(/);
   assert.match(source, /if \(!confirmed\) return;/);
   assert.ok(
@@ -1293,6 +1431,8 @@ Promise.resolve()
   .then(testMisrouteWorkflow)
   .then(testMisrouteSkipsWrongCityStepsForYwgSegments)
   .then(testMisrouteSkipsTransferForAssignedDriver)
+  .then(testMisrouteDeliverySecureFlow)
+  .then(testMisrouteReloginClearsCurrentCookie)
   .then(testConcurrentGoogleRequestsShareOneAuthFlow)
   .then(testManifestDoesNotUseWebRequest)
   .then(testServiceWorkerModulesAreSeparated)

@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/features/operation-log/.
 const INSERT_OPERATION_LOG_URL = "https://dispatch-api.uniuni.ca/driver/insertoperationlog";
 
 function operationLogInteger(value, fieldName) {

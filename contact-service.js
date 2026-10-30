@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/features/contact/.
 const ORDER_DETAIL_URL = "https://dispatch-api.uniuni.ca/map/getorderdetail";
 const CONTACT_SEARCH_URL = "https://dispatch-api.uniuni.ca/map/getorderinfobypartnerandkey";
 const EDIT_ORDER_URL = "https://dispatch-api.uniuni.ca/map/editorder";

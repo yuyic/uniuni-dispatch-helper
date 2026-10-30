@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UniUni Dispatch Helper",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Validates the signed-in UniUni Dispatch session and provides integrated API tools.",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuepoWHvslKpio9udXLPSAGzdSTzDc+qsCI823omnUvKNUSTD9KO8CQi4nU/39y2hsC5WYhTdNXtqEGctq2u/ndp7vT29aHiimA4hPCSQ9vjvX3AI5CYOCF0U0fdx9Gl6bfl5rqjO+BJApDIwJop+H83qBfcTSSc0wX1+EfFJeYmRF3OopPeATrnqTYnhudyHV/2uJ2ecZjqO1GVqxsRuVaSkmf/UfPoncDo20jBIcWFAqJbXHldYhW6QBTtybOvfXPKGO4i41As7CvHk96Ae671LqCw9vlsTPkiJUQnBSWfO3yxXrVyG15G8ry72Y+h5g9DX4VRWN0WnNVpG0cWa4QIDAQAB",
@@ -15,6 +15,7 @@
   "host_permissions": [
     "https://dispatch.uniuni.ca/*",
     "https://dispatch-api.uniuni.ca/*",
+    "https://delivery-service-api.uniuni.ca/*",
     "https://app.uniexpress.ca/*",
     "https://www.googleapis.com/*",
     "https://sheets.googleapis.com/*"
@@ -27,7 +28,8 @@
     ]
   },
   "background": {
-    "service_worker": "service-worker.js"
+    "service_worker": "dist/background/service-worker.js",
+    "type": "module"
   },
   "action": {
     "default_title": "打开 UniUni Dispatch Helper"
@@ -58,6 +60,7 @@
       ],
       "js": [
         "panel-shortcut.js",
+        "dist/content/panel-bootstrap.js",
         "content-script.js"
       ],
       "css": [

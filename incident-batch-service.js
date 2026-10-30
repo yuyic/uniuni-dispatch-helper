@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/features/incident/.
 const INCIDENT_SEARCH_URL = "https://dispatch-api.uniuni.ca/incident/search";
 const INCIDENT_PROGRESS_URL = "https://dispatch-api.uniuni.ca/incident/batch/progress";
 const INCIDENT_CLOSE_URL = "https://dispatch-api.uniuni.ca/incident/batch/close";

@@ -9,79 +9,18 @@
   let panelOpen = false;
   let batchPort = null;
 
-  function toDateInputValue(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  const today = new Date();
-  const twoWeeksAgo = new Date(today);
-  twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-
-  const batchState = {
-    startDate: toDateInputValue(twoWeeksAgo),
-    endDate: toDateInputValue(today),
-    status: "idle",
-    errorCode: "",
-    message: "",
-    authChanged: false,
-    currentPage: 0,
-    totalPages: 0,
-    scanned: 0,
-    matched: 0,
-    results: []
-  };
-
-  const contactState = {
-    tno: "",
-    loading: "",
-    error: "",
-    notice: "",
-    detail: null,
-    includeZipcode: false,
-    hasSearched: false,
-    results: [],
-    requestId: 0
-  };
-
-  const misrouteState = {
-    tno: "",
-    status: "idle",
-    error: "",
-    result: null
-  };
-
-  const WEIGHT_STEP_LABELS = {
-    dispatch: "更新 Dispatch 重量",
-    drive: "上传 Google Drive",
-    sheets: "写入 Google Sheets"
-  };
-
-  function createWeightSteps() {
-    return Object.fromEntries(
-      Object.keys(WEIGHT_STEP_LABELS).map((key) => [key, { status: "idle", message: "等待执行" }])
-    );
-  }
-
-  const weightState = {
-    imageDataUrl: "",
-    totalWeight: "",
-    weightUom: "KGS",
-    busy: false,
-    operation: null,
-    steps: createWeightSteps()
-  };
-
-  function resetWeightState() {
-    weightState.imageDataUrl = "";
-    weightState.totalWeight = "";
-    weightState.weightUom = "KGS";
-    weightState.busy = false;
-    weightState.operation = null;
-    weightState.steps = createWeightSteps();
-  }
+  const panelPlatform = globalThis.UniUniDispatch;
+  if (!panelPlatform) throw new Error("UniUni Dispatch panel bootstrap is unavailable");
+  const runtimeClient = panelPlatform.runtime;
+  const {
+    batchState,
+    contactState,
+    misrouteState,
+    weightState,
+    resetWeightState,
+    createWeightSteps,
+    weightStepLabels: WEIGHT_STEP_LABELS
+  } = panelPlatform.createPanelState();
 
   function batchStatusMarkup() {
     if (batchState.status === "authenticating") {
@@ -449,15 +388,20 @@
       `;
     }
     if (misrouteState.status === "error") {
+      const reloginButton = misrouteState.errorCode === "DELIVERY_RELOGIN_REQUIRED"
+        ? '<button type="button" class="udh-secondary-button" data-action="misroute-relogin">重新登录</button>'
+        : "";
       return `
         <div class="udh-operation-status udh-operation-error">
           <strong>登记失败</strong>
           <span>${escapeHtml(misrouteState.error)}</span>
         </div>
+        ${reloginButton}
       `;
     }
     if (misrouteState.status === "success") {
       const segment = misrouteState.result?.segment || "—";
+      const orderTypeText = misrouteState.result?.orderTypeText || "N/A";
       const transferDetail = misrouteState.result?.driverTransferProcessed
         ? "已转至 150091。"
         : "当前已是 150091，已跳过转派和转派日志。";
@@ -466,7 +410,7 @@
         : `目标仓库 ${segment}，未执行 219 状态与异常登记。`;
       return `
         <div class="udh-operation-status udh-operation-success">
-          <strong>登记完成</strong>
+          <strong>${escapeHtml(`登记完成 · ${orderTypeText}`)}</strong>
           <span>${escapeHtml(`${transferDetail} ${routeDetail}`)}</span>
         </div>
       `;
@@ -534,6 +478,7 @@
       if (action === "update-pin") void updatePin();
       if (action === "update-weight") void startWeightUpdate();
       if (action === "retry-weight-step") void retryWeightStep(actionTarget.dataset.step);
+      if (action === "misroute-relogin") void reloginForMisroute();
       if (action === "update-contact") {
         void updateContactField(actionTarget.dataset.resultIndex, actionTarget.dataset.updateField);
       }
@@ -557,6 +502,7 @@
         misrouteState.tno = event.target.value;
         if (misrouteState.status !== "running") {
           misrouteState.status = "idle";
+          misrouteState.errorCode = "";
           misrouteState.error = "";
           misrouteState.result = null;
         }
@@ -646,6 +592,7 @@
     const tno = misrouteState.tno.trim();
     if (!tno) {
       misrouteState.status = "error";
+      misrouteState.errorCode = "";
       misrouteState.error = "请输入面单号";
       misrouteState.result = null;
       render();
@@ -659,23 +606,53 @@
 
     misrouteState.tno = tno;
     misrouteState.status = "running";
+    misrouteState.errorCode = "";
     misrouteState.error = "";
     misrouteState.result = null;
     render();
 
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "MISROUTE_REGISTER",
         tno
       });
-      if (!response?.ok) throw new Error(response?.error || "登记流程没有返回有效结果");
+      if (!response?.ok) {
+        misrouteState.status = "error";
+        misrouteState.errorCode = response?.code || "";
+        misrouteState.error = response?.error || "登记流程没有返回有效结果";
+        render();
+        return;
+      }
       misrouteState.status = "success";
       misrouteState.result = response.data;
     } catch (error) {
       misrouteState.status = "error";
+      misrouteState.errorCode = "";
       misrouteState.error = error?.message || String(error);
     }
     render();
+  }
+
+  async function reloginForMisroute() {
+    const confirmed = window.confirm(
+      "确定要重新登录吗？\n\n确认后将清除当前 auth_token 并刷新页面。"
+    );
+    if (!confirmed) return;
+
+    misrouteState.status = "running";
+    misrouteState.errorCode = "";
+    misrouteState.error = "";
+    render();
+    try {
+      const response = await runtimeClient.sendMessage({ type: "MISROUTE_RELOGIN" });
+      if (!response?.ok) throw new Error(response?.error || "清除登录状态失败");
+      window.location.reload();
+    } catch (error) {
+      misrouteState.status = "error";
+      misrouteState.errorCode = "";
+      misrouteState.error = error?.message || String(error);
+      render();
+    }
   }
 
   function localDateToUnixSeconds(value, endOfDay) {
@@ -707,7 +684,7 @@
   }
 
   async function sendContactLookup(message) {
-    const response = await chrome.runtime.sendMessage({ type: "CONTACT_LOOKUP", ...message });
+    const response = await runtimeClient.sendMessage({ type: "CONTACT_LOOKUP", ...message });
     if (!response?.ok) throw new Error(response?.error || "查询接口没有返回有效结果");
     return response.data;
   }
@@ -827,7 +804,7 @@
     render();
 
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "CONTACT_UPDATE",
         orderId: contactState.detail.orderId,
         field: normalizedField,
@@ -912,7 +889,7 @@
     render();
 
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "CONTACT_UPDATE",
         orderId: contactState.detail.orderId,
         field: "pin",
@@ -1016,7 +993,7 @@
   async function runWeightDispatchStep(operation) {
     setWeightStep("dispatch", "running", "正在调用 /map/editorder");
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "CONTACT_UPDATE",
         orderId: operation.orderId,
         field: "weight",
@@ -1039,7 +1016,7 @@
   async function runWeightDriveStep(operation) {
     setWeightStep("drive", "running", "正在等待 Google 授权并上传原图");
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "WEIGHT_DRIVE_UPLOAD",
         trackingNo: operation.trackingNo,
         imageDataUrl: operation.imageDataUrl
@@ -1056,7 +1033,7 @@
   async function runWeightSheetsStep(operation) {
     setWeightStep("sheets", "running", "正在等待 Google 授权并追加表格记录");
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeClient.sendMessage({
         type: "WEIGHT_SHEETS_APPEND",
         trackingNo: operation.trackingNo,
         originalWeight: operation.originalWeight,
@@ -1256,15 +1233,15 @@
     render();
 
     closeBatchPort();
-    batchPort = chrome.runtime.connect({ name: "incident-batch" });
+    batchPort = runtimeClient.connectIncidentBatch();
     batchPort.onMessage.addListener(handleBatchMessage);
     batchPort.onDisconnect.addListener(() => {
-      const lastError = chrome.runtime.lastError;
+      const lastError = runtimeClient.lastErrorMessage();
       batchPort = null;
       if (["authenticating", "searching", "confirming", "processing", "closing"].includes(batchState.status)) {
         batchState.status = "error";
         batchState.errorCode = "BACKGROUND_DISCONNECTED";
-        batchState.message = lastError?.message || "扩展后台连接意外中断";
+        batchState.message = lastError || "扩展后台连接意外中断";
         render();
       }
     });
@@ -1291,7 +1268,7 @@
     render();
 
     try {
-      const response = await chrome.runtime.sendMessage({ type: "REFRESH_PROFILE" });
+      const response = await runtimeClient.sendMessage({ type: "REFRESH_PROFILE" });
       if (requestId !== profileRequestId) return;
       if (!response?.ok) throw new Error(response?.error || "Profile 接口验证失败");
       currentState = response.state;
@@ -1309,7 +1286,7 @@
 
   async function loadSavedState() {
     try {
-      const response = await chrome.runtime.sendMessage({ type: "GET_STATE" });
+      const response = await runtimeClient.sendMessage({ type: "GET_STATE" });
       if (response?.ok) {
         currentState = response.state;
         render();
@@ -1323,7 +1300,7 @@
     setPanelOpen(!panelOpen);
   });
 
-  chrome.runtime.onMessage.addListener((message) => {
+  runtimeClient.onMessage((message) => {
     if (message?.type === "AUTH_STATE_CHANGED") {
       batchState.authChanged = true;
       render();

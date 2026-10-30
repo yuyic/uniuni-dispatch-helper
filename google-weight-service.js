@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/features/weight-archive/.
 const WEIGHT_SPREADSHEET_ID = "1AaReCtojGzjpOqYSLClXZHOo8yZbt6FPrasRxNAfYZk";
 const WEIGHT_SHEET_ID = 2078538954;
 const WEIGHT_DRIVE_ROOT_FOLDER_ID = "15ugBDgvOnwnU_apP2A4ktIngb0GCU6ti";

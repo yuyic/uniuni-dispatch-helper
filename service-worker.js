@@ -1,3 +1,4 @@
+// Legacy behavior baseline for migration tests. Chrome loads dist/background/service-worker.js.
 importScripts(
   "service-worker-core.js",
   "operation-log-service.js",
@@ -127,6 +128,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     return sendPromiseResponse(registerMisroute(tabId, message), sendResponse);
+  }
+
+  if (message?.type === "MISROUTE_RELOGIN") {
+    let tabId;
+    try {
+      tabId = getSenderTabId(sender);
+    } catch (error) {
+      const dispatchError = toDispatchError(error);
+      sendResponse({ ok: false, code: dispatchError.code, error: dispatchError.message });
+      return false;
+    }
+    return sendPromiseResponse(clearCurrentAuthToken(tabId), sendResponse);
   }
 
   return false;

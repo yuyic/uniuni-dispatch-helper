@@ -1,9 +1,12 @@
+// Legacy behavior baseline for migration tests. New code lives under src/background/features/misroute/.
 const MISROUTE_LOG_SPREADSHEET_ID = "1r_lOS49MEttKEPcy_5ySOcnoNDBtASZmgiP4RAS2NH0";
 const MISROUTE_LOG_SHEET_ID = 1762396679;
 const WRONG_CITY_SPREADSHEET_ID = "1OXq9Hr5Vvsa8c4C4-oIh8UD5HX6hOeBk_FHtHRqDLnY";
 const WRONG_CITY_SHEET_ID = 2061993819;
 const MISROUTE_DRIVER_ID = "150091";
 const WINNIPEG_WAREHOUSE_ID = 16;
+const DELIVERY_SECURE_STATUSES = new Set([202, 231, 232]);
+const DELIVERY_SECURE_SUCCESS_CODE = "DELIVERY.SUBMIT.SUCCESS";
 
 function requiredText(value, code, message) {
   const text = String(value ?? "").trim();
@@ -17,6 +20,25 @@ function requiredPositiveInteger(value, code, message) {
     throw new DispatchError(code, message);
   }
   return number;
+}
+
+function getOrderTypeText(value) {
+  const orderType = typeof value === "number"
+    ? value
+    : typeof value === "string" && value.trim() !== ""
+      ? Number(value)
+      : Number.NaN;
+  switch (orderType) {
+    case 0:
+    case 2:
+      return "Local delivery";
+    case 1:
+      return "GV B2C";
+    case 10:
+      return "GV B2B";
+    default:
+      return "N/A";
+  }
 }
 
 function normalizeMisrouteDetail(payload, requestedTrackingNo) {
@@ -35,6 +57,15 @@ function normalizeMisrouteDetail(payload, requestedTrackingNo) {
       "INVALID_ORDER_ID",
       "面单详情响应缺少有效的 data.tracking.order_id"
     ),
+    deliveryOrderId: requiredPositiveInteger(
+      orders.order_id,
+      "INVALID_ORDER_ID",
+      "面单详情响应缺少有效的 data.orders.order_id"
+    ),
+    orderTypeText: getOrderTypeText(orders.type),
+    latestStatus: Number.isInteger(Number(orders.latest_status))
+      ? Number(orders.latest_status)
+      : null,
     fromDriver: requiredPositiveInteger(
       orders.shipping_staff_id,
       "INVALID_FROM_DRIVER",
@@ -187,6 +218,32 @@ async function dispatchMisrouteRequest(tabId, authToken, path, body) {
   });
 }
 
+async function submitDeliverySecure(tabId, authState, detail) {
+  const payload = await executePageApiRequest(tabId, {
+    url: "https://delivery-service-api.uniuni.ca/delivery/secure",
+    method: "POST",
+    body: {
+      order_id: detail.deliveryOrderId,
+      delivery_result: 1,
+      failed_reason: 3
+    },
+    bodyType: "form",
+    validateApiStatus: false,
+    authToken: authState.authToken
+  });
+  if (payload?.biz_code !== DELIVERY_SECURE_SUCCESS_CODE) {
+    throw new DispatchError(
+      "DELIVERY_RELOGIN_REQUIRED",
+      payload?.biz_message || "Delivery Secure 登录状态无效，请重新登录后重试"
+    );
+  }
+  await insertOperationLog(tabId, authState, {
+    orderId: detail.orderId,
+    operationCode: 211,
+    operationType: 0
+  });
+}
+
 async function registerMisroute(tabId, message) {
   const requestedTrackingNo = requiredText(
     message?.tno,
@@ -210,7 +267,16 @@ async function registerMisroute(tabId, message) {
   const detail = normalizeMisrouteDetail(detailPayload, requestedTrackingNo);
 
   const driverTransferProcessed = String(detail.fromDriver) !== MISROUTE_DRIVER_ID;
+  let deliverySecureProcessed = false;
   if (driverTransferProcessed) {
+    const deliverySecureRequired =
+      detail.segment.startsWith("YWG") &&
+      detail.latestStatus !== null &&
+      DELIVERY_SECURE_STATUSES.has(detail.latestStatus);
+    if (deliverySecureRequired) {
+      await submitDeliverySecure(tabId, authState, detail);
+      deliverySecureProcessed = true;
+    }
     await dispatchMisrouteRequest(tabId, authState.authToken, "/map/assignorderstodriver", {
       orders: [detail.orderId],
       to_driver: MISROUTE_DRIVER_ID,
@@ -328,7 +394,9 @@ async function registerMisroute(tabId, message) {
     orderId: detail.orderId,
     trackingNo: requestedTrackingNo,
     segment: detail.segment,
+    orderTypeText: detail.orderTypeText,
     driverTransferProcessed,
+    deliverySecureProcessed,
     wrongCityProcessed
   };
 }
