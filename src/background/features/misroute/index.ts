@@ -293,13 +293,13 @@ export function createMisrouteService({
       });
       const detail = normalizeMisrouteDetail(detailPayload.data, requestedTrackingNo);
 
-      const driverTransferProcessed = String(detail.fromDriver) !== MISROUTE_DRIVER_ID;
+      const isYwgSegment = detail.segment.startsWith("YWG");
+      const driverTransferProcessed =
+        isYwgSegment && String(detail.fromDriver) !== MISROUTE_DRIVER_ID;
       let deliverySecureProcessed = false;
       if (driverTransferProcessed) {
         const deliverySecureRequired =
-          detail.segment.startsWith("YWG") &&
-          detail.latestStatus !== null &&
-          DELIVERY_SECURE_STATUSES.has(detail.latestStatus);
+          detail.latestStatus !== null && DELIVERY_SECURE_STATUSES.has(detail.latestStatus);
         if (deliverySecureRequired) {
           const secureResult = await deliverySecureClient.submit(tabId, {
             orderId: detail.deliveryOrderId,
@@ -361,7 +361,7 @@ export function createMisrouteService({
         ]
       });
 
-      const wrongCityProcessed = !detail.segment.startsWith("YWG");
+      const wrongCityProcessed = !isYwgSegment;
       if (wrongCityProcessed) {
         await insertSheetRow({
           spreadsheetId: WRONG_CITY_SPREADSHEET_ID,

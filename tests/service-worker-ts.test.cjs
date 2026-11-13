@@ -294,18 +294,16 @@ async function testMisrouteFeature() {
     trackingNo: "JY26CAA0U075475749",
     segment: "YYZ-YWG",
     orderTypeText: "Local delivery",
-    driverTransferProcessed: true,
+    driverTransferProcessed: false,
     deliverySecureProcessed: false,
     wrongCityProcessed: true
   });
   assert.deepEqual(events.filter((event) => event.kind === "dispatch").map((event) => event.path), [
     "/map/getorderdetail",
-    "/map/assignorderstodriver",
     "/driver/updateshippingstatus",
     "/business/editexception"
   ]);
   assert.deepEqual(operationLogs.map((log) => log.description), [
-    "TRANSFER_DRIVER",
     "OPERATION_EXCEPTION",
     undefined
   ]);
