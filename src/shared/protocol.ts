@@ -21,7 +21,15 @@ export type ContactLookupRequest =
 
 export type ContactUpdateRequest =
   | { type: "CONTACT_UPDATE"; field: "address" | "mobile"; orderId: number; value: string }
-  | { type: "CONTACT_UPDATE"; field: "pin"; orderId: number; lat: string; lng: string }
+  | {
+      type: "CONTACT_UPDATE";
+      field: "pin";
+      orderId: number;
+      address: string;
+      zipcode: string;
+      lat: string;
+      lng: string;
+    }
   | {
       type: "CONTACT_UPDATE";
       field: "weight";

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
-const { constants, generateKeyPairSync, publicDecrypt } = require("node:crypto");
+const { constants, generateKeyPairSync, privateEncrypt, publicDecrypt } = require("node:crypto");
 
 const root = path.join(__dirname, "..");
 const distUrl = (relativePath) => pathToFileURL(path.join(root, "dist", relativePath));
@@ -39,6 +39,7 @@ function authServiceStub() {
 async function testContactFeature() {
   const {
     createContactLookupUrl,
+    createContactLookupUrls,
     createOrderUpdatePayload,
     createContactService
   } = await import(distUrl("background/features/contact/index.js"));
@@ -59,6 +60,32 @@ async function testContactFeature() {
   });
   assert.equal(historyUrl.searchParams.get("mobile"), "+12045551234");
   assert.equal(historyUrl.searchParams.get("zipcode"), "R3C 0V8");
+  assert.deepEqual(
+    createContactLookupUrls({
+      type: "CONTACT_LOOKUP",
+      lookupType: "history",
+      queryBy: "phone",
+      value: "(204) 555-1234",
+      zipcode: "R3C0V8"
+    }).map((url) => url.searchParams.get("zipcode")),
+    ["R3C 0V8", "R3C0V8"]
+  );
+
+  assert.deepEqual(createOrderUpdatePayload({
+    type: "CONTACT_UPDATE",
+    field: "pin",
+    orderId: 185306146,
+    address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
+    zipcode: "R3Y 0E6",
+    lat: "49.78645",
+    lng: "-97.18744"
+  }), {
+    order_id: 185306146,
+    address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
+    lng: "-97.18744",
+    lat: "49.78645",
+    zipcode: "R3Y 0E6"
+  });
 
   assert.deepEqual(createOrderUpdatePayload({
     type: "CONTACT_UPDATE",
@@ -69,6 +96,35 @@ async function testContactFeature() {
   }), { order_id: 42, total_weight: "1.250", weight_uom: "KGS" });
 
   const { service: authService } = authServiceStub();
+  const lookupRequests = [];
+  const lookupService = createContactService({
+    authService,
+    dispatchClient: {
+      async request(_tabId, request) {
+        lookupRequests.push(request);
+        const zipcode = new URL(request.url).searchParams.get("zipcode");
+        return {
+          status: "SUCCESS",
+          data: {
+            data: zipcode === "R3C 0V8"
+              ? [{ order_id: 1 }, { order_id: 2 }]
+              : [{ order_id: 1 }, { order_id: 3 }]
+          }
+        };
+      }
+    },
+    operationLogService: { async insert() { assert.fail("lookup must not insert a log"); } }
+  });
+  const lookupPayload = await lookupService.lookup(1, {
+    type: "CONTACT_LOOKUP",
+    lookupType: "history",
+    queryBy: "phone",
+    value: "2045551234",
+    zipcode: "R3C 0V8"
+  });
+  assert.equal(lookupRequests.length, 2);
+  assert.deepEqual(lookupPayload.data.data.map((item) => item.order_id), [1, 2, 3]);
+
   const requests = [];
   const logs = [];
   const contactService = createContactService({
@@ -517,8 +573,39 @@ async function testDispatchAndAuthAdapters() {
   const privateKeyBody = privateKey.export({ type: "pkcs8", format: "pem" })
     .replace(/-----[^-]+-----/g, "")
     .replace(/\s/g, "");
+  let nodeRsaCalls = 0;
+  class DispatchNodeRsa {
+    constructor(pem) {
+      this.pem = pem;
+    }
+
+    encryptPrivate(value, encoding) {
+      nodeRsaCalls += 1;
+      assert.equal(encoding, "base64");
+      return privateEncrypt({
+        key: this.pem,
+        padding: constants.RSA_PKCS1_PADDING
+      }, Buffer.from(JSON.stringify(value))).toString("base64");
+    }
+  }
+  const webpackRequire = (moduleId) => webpackRequire.c[moduleId]?.exports;
+  webpackRequire.c = { nodeRsa: { exports: DispatchNodeRsa } };
+  webpackRequire.m = {};
+  const webpackJsonp = [];
+  webpackJsonp.push = (payload) => {
+    const factories = payload[1] ?? {};
+    Object.assign(webpackRequire.m, factories);
+    for (const entry of payload[2] ?? []) {
+      const moduleId = entry[0];
+      const module = { exports: {} };
+      webpackRequire.c[moduleId] = module;
+      factories[moduleId](module, module.exports, webpackRequire);
+    }
+    return webpackJsonp.length;
+  };
   globalThis.window = {
     location: { origin: "https://dispatch.uniuni.ca" },
+    "webpackJsonpuni-express-map": webpackJsonp,
     localStorage: {
       getItem(key) {
         if (key === "rsa_privacy_key") return privateKeyBody;
@@ -573,6 +660,7 @@ async function testDispatchAndAuthAdapters() {
     assert.equal(pageRequests[2].options.headers.Authorization, undefined);
     assert.equal(pageRequests[2].options.headers["Client-id"], "UMMN");
     assert.equal(typeof pageRequests[2].options.headers["Sig-token"], "string");
+    assert.equal(nodeRsaCalls, 1);
     const signaturePayload = JSON.parse(publicDecrypt({
       key: publicKey,
       padding: constants.RSA_PKCS1_PADDING

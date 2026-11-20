@@ -516,16 +516,10 @@
 }
 
 #uniuni-dispatch-helper-root .udh-contact-zip-row {
-  grid-template-columns: 64px minmax(0, 1fr) auto auto;
-  cursor: pointer;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
 }
 
-#uniuni-dispatch-helper-root .udh-contact-zip-value {
-  color: #26364d;
-  font-weight: 650;
-}
-
-#uniuni-dispatch-helper-root .udh-contact-zip-row input {
+#uniuni-dispatch-helper-root .udh-contact-zip-row input[type="checkbox"] {
   width: 15px;
   height: 15px;
   margin: 0;
@@ -535,6 +529,14 @@
 #uniuni-dispatch-helper-root .udh-contact-zip-row small {
   color: #667085;
   font-size: 12px;
+}
+
+#uniuni-dispatch-helper-root .udh-zipcode-filter {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 #uniuni-dispatch-helper-root .udh-contact-pin-row {
@@ -552,6 +554,24 @@
   background: #fff;
   font: 12px/1.4 "SFMono-Regular", Consolas, monospace;
   outline: none;
+}
+
+#uniuni-dispatch-helper-root .udh-contact-edit-input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid #cbd5e3;
+  border-radius: 8px;
+  color: #26364d;
+  background: #fff;
+  font: 12px/1.4 "SFMono-Regular", Consolas, monospace;
+  outline: none;
+}
+
+#uniuni-dispatch-helper-root .udh-contact-edit-input:focus {
+  border-color: #2e78c3;
+  box-shadow: 0 0 0 3px rgba(46, 120, 195, 0.12);
 }
 
 #uniuni-dispatch-helper-root .udh-contact-pin-row input:focus {

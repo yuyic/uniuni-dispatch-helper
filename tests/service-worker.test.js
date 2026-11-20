@@ -348,13 +348,27 @@ async function testContactLookupUrls() {
   const requests = [];
   context.scriptHandler = async (request) => {
     requests.push(request);
-    const requestPath = new URL(request.url).pathname;
+    const requestUrl = new URL(request.url);
+    const requestPath = requestUrl.pathname;
+    let data = {};
+    if (requestPath === "/auth/users/profile") {
+      data = { username: "Yichong_Yu" };
+    } else if (requestPath === "/map/getorderinfobypartnerandkey") {
+      const zipcode = requestUrl.searchParams.get("zipcode");
+      data = {
+        data: zipcode === "R0G1T0"
+          ? [{ order_id: 1, tno: "DUPLICATE" }, { order_id: 3, tno: "COMPACT" }]
+          : zipcode === "R0G 1T0"
+            ? [{ order_id: 1, tno: "DUPLICATE" }, { order_id: 2, tno: "SPACED" }]
+            : []
+      };
+    }
     return {
       ok: true,
       status: 200,
       payload: {
         status: "SUCCESS",
-        data: requestPath === "/auth/users/profile" ? { username: "Yichong_Yu" } : {}
+        data
       }
     };
   };
@@ -367,18 +381,25 @@ async function testContactLookupUrls() {
   assert.equal(url.pathname, "/map/getorderdetail");
   assert.equal(url.searchParams.get("tno"), "N26T1D8335496001");
 
-  await context.lookupContactInformation(1, {
+  const historyRequestStart = requests.length;
+  const historyPayload = await context.lookupContactInformation(1, {
     lookupType: "history",
     queryBy: "phone",
     value: "(204) 312-0817",
     zipcode: "R0G 1T0"
   });
-  url = new URL(requests.at(-1).url);
-  assert.equal(url.pathname, "/map/getorderinfobypartnerandkey");
+  const historyRequests = requests.slice(historyRequestStart)
+    .filter((request) => new URL(request.url).pathname === "/map/getorderinfobypartnerandkey");
+  assert.equal(historyRequests.length, 2);
+  assert.deepEqual(
+    historyRequests.map((request) => new URL(request.url).searchParams.get("zipcode")),
+    ["R0G 1T0", "R0G1T0"]
+  );
+  url = new URL(historyRequests[0].url);
   assert.equal(url.searchParams.get("mobile"), "+12043120817");
   assert.equal(url.searchParams.get("branch[]"), "16");
-  assert.equal(url.searchParams.get("zipcode"), "R0G 1T0");
   assert.equal(url.searchParams.get("page_size"), "80");
+  assert.deepEqual(Array.from(historyPayload.data.data, (item) => Number(item.order_id)), [1, 2, 3]);
 
   await context.lookupContactInformation(1, {
     lookupType: "history",
@@ -456,6 +477,8 @@ async function testContactUpdatePayload() {
   await context.updateContactInformation(1, {
     orderId: 179828534,
     field: "pin",
+    address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
+    zipcode: "R3Y 0E6",
     lat: "49.91941713485138",
     lng: "-97.13420833141649"
   });
@@ -468,8 +491,10 @@ async function testContactUpdatePayload() {
   request = pinRequests[1];
   assert.deepEqual(JSON.parse(request.bodyJson), {
     order_id: 179828534,
+    address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
     lng: "-97.13420833141649",
-    lat: "49.91941713485138"
+    lat: "49.91941713485138",
+    zipcode: "R3Y 0E6"
   });
   assert.deepEqual(JSON.parse(pinRequests[2].bodyJson), {
     order_id: 179828534,
@@ -533,6 +558,8 @@ async function testContactUpdatePayload() {
     context.updateContactInformation(1, {
       orderId: 179828534,
       field: "pin",
+      address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
+      zipcode: "R3Y 0E6",
       lat: "91",
       lng: "-97.13420833141649"
     }),
@@ -579,6 +606,8 @@ async function testDestinationUpdateDoesNotLogWhenEditFails() {
     {
       orderId: 180704118,
       field: "pin",
+      address: "14 Aspen Hill Pl, Winnipeg, MB R3Y 0E6",
+      zipcode: "R3Y 0E6",
       lat: "49.91941713485138",
       lng: "-97.13420833141649"
     },
@@ -1371,9 +1400,13 @@ async function testPanelHasWeightWorkflow() {
 async function testPanelDisablesUnchangedPinUpdate() {
   const source = fs.readFileSync(path.join(__dirname, "..", "content-script.js"), "utf8");
   assert.match(source, /function hasPinChanged\(detail\)/);
-  assert.match(source, /contactBusy \|\| !hasPinChanged\(contactState\.detail\)/);
+  assert.match(source, /function hasDestinationChanged\(detail\)/);
+  assert.match(source, /contactBusy \|\| !hasDestinationChanged\(contactState\.detail\)/);
   assert.match(source, /syncPinUpdateButton\(root\)/);
-  assert.match(source, /if \(!hasPinChanged\(contactState\.detail\)\) return/);
+  assert.match(source, /if \(!hasDestinationChanged\(contactState\.detail\)\) return/);
+  assert.match(source, /data-field="contact-address"/);
+  assert.match(source, /data-field="contact-postal-code"/);
+  assert.match(source, /address,\s*zipcode,\s*lat: coordinates\.lat/);
 }
 
 async function testPanelProtectsCurrentOrderInContactResults() {

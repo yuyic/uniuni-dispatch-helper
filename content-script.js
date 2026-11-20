@@ -336,18 +336,20 @@
         </div>
         <div class="udh-contact-row">
           <span>地址：</span>
-          <span class="udh-contact-zip-value">${escapeHtml(address || "—")}</span>
+          <input type="text" class="udh-contact-edit-input" data-field="contact-address" value="${escapeHtml(address)}" placeholder="请输入地址" autocomplete="off" ${contactBusy ? "disabled" : ""}>
         </div>
-        <label class="udh-contact-row udh-contact-zip-row">
+        <div class="udh-contact-row udh-contact-zip-row">
           <span>邮编：</span>
-          <span class="udh-contact-zip-value">${escapeHtml(zipcode || "—")}</span>
-          <input type="checkbox" data-field="contact-zipcode" ${contactState.includeZipcode ? "checked" : ""} ${!zipcode || contactBusy ? "disabled" : ""} aria-label="关联查询时包含邮编">
-          <small>查询时包含邮编</small>
-        </label>
+          <input type="text" class="udh-contact-edit-input" data-field="contact-postal-code" value="${escapeHtml(zipcode)}" placeholder="请输入邮编" autocomplete="off" ${contactBusy ? "disabled" : ""}>
+          <label class="udh-zipcode-filter">
+            <input type="checkbox" data-field="contact-zipcode" ${contactState.includeZipcode ? "checked" : ""} ${!zipcode || contactBusy ? "disabled" : ""} aria-label="关联查询时包含邮编">
+            <small>查询时包含邮编</small>
+          </label>
+        </div>
         <div class="udh-contact-row udh-contact-pin-row">
           <span>Pin：</span>
           <input type="text" data-field="contact-pin" value="${escapeHtml(pinInput)}" placeholder="纬度, 经度" autocomplete="off" ${contactBusy ? "disabled" : ""}>
-          <button type="button" class="udh-pin-update-button" data-action="update-pin" ${contactBusy || !hasPinChanged(contactState.detail) ? "disabled" : ""}>更新</button>
+          <button type="button" class="udh-pin-update-button" data-action="update-pin" ${contactBusy || !hasDestinationChanged(contactState.detail) ? "disabled" : ""}>更新</button>
         </div>
         ${weightRowMarkup(contactBusy)}
       </div>
@@ -510,6 +512,20 @@
       if (event.target.dataset?.field === "contact-pin" && contactState.detail) {
         contactState.detail.pinInput = event.target.value;
         syncPinUpdateButton(root);
+      }
+      if (event.target.dataset?.field === "contact-address" && contactState.detail) {
+        contactState.detail.address = event.target.value;
+        syncPinUpdateButton(root);
+      }
+      if (event.target.dataset?.field === "contact-postal-code" && contactState.detail) {
+        contactState.detail.zipcode = event.target.value;
+        syncPinUpdateButton(root);
+        const zipcodeCheckbox = root.querySelector('[data-field="contact-zipcode"]');
+        if (!event.target.value.trim()) contactState.includeZipcode = false;
+        if (zipcodeCheckbox) {
+          zipcodeCheckbox.checked = contactState.includeZipcode;
+          zipcodeCheckbox.disabled = Boolean(contactState.loading) || !event.target.value.trim();
+        }
       }
       if (event.target.dataset?.field === "contact-weight") {
         const sanitized = sanitizeWeightInput(event.target.value);
@@ -731,7 +747,9 @@
         totalWeightUom,
         lat,
         lng,
-        pinInput: lat && lng ? `${lat}, ${lng}` : ""
+        pinInput: lat && lng ? `${lat}, ${lng}` : "",
+        originalAddress: String(data.orders.address || "").trim(),
+        originalZipcode: String(data.tracking.zip || "").trim()
       };
       weightState.totalWeight = totalWeight;
       weightState.weightUom = totalWeightUom === "LBS" ? "LBS" : "KGS";
@@ -814,6 +832,10 @@
       if (!response?.ok) throw new Error(response?.error || "更新接口没有返回有效结果");
       contactState.notice = `${fieldLabel}已更新为：${value}`;
       if (normalizedField === "mobile") contactState.detail.phone = value;
+      if (normalizedField === "address") {
+        contactState.detail.address = value;
+        contactState.detail.originalAddress = value;
+      }
     } catch (error) {
       if (requestId !== contactState.requestId) return;
       contactState.error = error?.message || String(error);
@@ -861,16 +883,34 @@
     }
   }
 
+  function hasDestinationChanged(detail) {
+    if (!detail) return false;
+    return (
+      String(detail.address ?? "").trim() !== String(detail.originalAddress ?? "").trim() ||
+      String(detail.zipcode ?? "").trim() !== String(detail.originalZipcode ?? "").trim() ||
+      hasPinChanged(detail)
+    );
+  }
+
   function syncPinUpdateButton(root = document.getElementById(ROOT_ID)) {
     const button = root?.querySelector('[data-action="update-pin"]');
     if (button) {
-      button.disabled = Boolean(contactState.loading) || !hasPinChanged(contactState.detail);
+      button.disabled = Boolean(contactState.loading) || !hasDestinationChanged(contactState.detail);
     }
   }
 
   async function updatePin() {
     if (contactState.loading || !contactState.detail) return;
-    if (!hasPinChanged(contactState.detail)) return;
+    if (!hasDestinationChanged(contactState.detail)) return;
+
+    const address = String(contactState.detail.address || "").trim();
+    const zipcode = String(contactState.detail.zipcode || "").trim();
+    if (!address || !zipcode) {
+      contactState.error = "地址和邮编不能为空";
+      contactState.notice = "";
+      render();
+      return;
+    }
 
     let coordinates;
     try {
@@ -893,6 +933,8 @@
         type: "CONTACT_UPDATE",
         orderId: contactState.detail.orderId,
         field: "pin",
+        address,
+        zipcode,
         lat: coordinates.lat,
         lng: coordinates.lng
       });
@@ -901,7 +943,11 @@
       contactState.detail.lat = coordinates.lat;
       contactState.detail.lng = coordinates.lng;
       contactState.detail.pinInput = `${coordinates.lat}, ${coordinates.lng}`;
-      contactState.notice = `Pin 已更新为：${contactState.detail.pinInput}`;
+      contactState.detail.address = address;
+      contactState.detail.zipcode = zipcode;
+      contactState.detail.originalAddress = address;
+      contactState.detail.originalZipcode = zipcode;
+      contactState.notice = "地址、邮编和 Pin 已更新";
     } catch (error) {
       if (requestId !== contactState.requestId) return;
       contactState.error = error?.message || String(error);
